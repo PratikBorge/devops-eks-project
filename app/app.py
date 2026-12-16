@@ -6,7 +6,7 @@ app = Flask(__name__)
 @app.route("/")
 def home():
     return """
-    <h1>DevOps EKS Project</h1>
+    <h1>DevOps EKS Project CI/CD Automated</h1>
     <p>Application is running successfully!</p>
     <p>Deployed using Docker, Kubernetes and AWS EKS.</p>
     """
