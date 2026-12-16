@@ -5,6 +5,9 @@ pipeline {
     environment {
         APP_NAME = 'devops-eks-app'
         IMAGE_TAG = "build-${BUILD_NUMBER}"
+        AWS_REGION = 'ap-southeast-1'
+        ECR_REGISTRY = '267307198563.dkr.ecr.ap-southeast-1.amazonaws.com'
+        ECR_REPOSITORY = '267307198563.dkr.ecr.ap-southeast-1.amazonaws.com/devops-eks-app'
     }
 
     stages {
@@ -49,15 +52,58 @@ pipeline {
                 '''
             }
         }
+
+        stage('Login to AWS ECR') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'aws-ecr-credentials',
+                        usernameVariable: 'AWS_ACCESS_KEY_ID',
+                        passwordVariable: 'AWS_SECRET_ACCESS_KEY'
+                    )
+                ]) {
+                    sh '''
+                        set +x
+                        export AWS_DEFAULT_REGION=${AWS_REGION}
+
+                        docker run --rm \
+                          -e AWS_ACCESS_KEY_ID \
+                          -e AWS_SECRET_ACCESS_KEY \
+                          -e AWS_DEFAULT_REGION \
+                          public.ecr.aws/aws-cli/aws-cli \
+                          ecr get-login-password \
+                          --region ${AWS_REGION} |
+                        docker login \
+                          --username AWS \
+                          --password-stdin ${ECR_REGISTRY}
+                    '''
+                }
+            }
+        }
+
+        stage('Push Image to ECR') {
+            steps {
+                sh '''
+                    docker tag ${APP_NAME}:${IMAGE_TAG} \
+                      ${ECR_REPOSITORY}:${IMAGE_TAG}
+
+                    docker push ${ECR_REPOSITORY}:${IMAGE_TAG}
+                '''
+            }
+        }
     }
 
     post {
         always {
-            sh 'docker rm -f devops-eks-test 2>/dev/null || true'
+            sh '''
+                docker rm -f devops-eks-test 2>/dev/null || true
+                docker logout 267307198563.dkr.ecr.ap-southeast-1.amazonaws.com || true
+            '''
         }
 
         success {
             echo 'CI Pipeline completed successfully!'
+            echo "Image pushed: ${ECR_REPOSITORY}:${IMAGE_TAG}"
         }
 
         failure {
