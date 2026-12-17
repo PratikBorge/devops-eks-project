@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: devops-eks-app
-          image: 267307198563.dkr.ecr.ap-southeast-1.amazonaws.com/devops-eks-app:build-9
+          image: 267307198563.dkr.ecr.ap-southeast-1.amazonaws.com/devops-eks-app:build-10
           imagePullPolicy: Always
           ports:
             - containerPort: 5000
