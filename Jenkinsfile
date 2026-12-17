@@ -91,6 +91,54 @@ pipeline {
                 '''
             }
         }
+
+        stage('Update GitOps Manifest') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'github-push-credentials',
+                        usernameVariable: 'GIT_USERNAME',
+                        passwordVariable: 'GIT_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        set +x
+                        set -e
+
+                        git config user.name "Jenkins"
+                        git config user.email "jenkins@example.com"
+
+                        sed -i "s|image: .*devops-eks-app:.*|image: ${ECR_REPOSITORY}:${IMAGE_TAG}|" kubernetes/deployment.yaml
+
+                        git add kubernetes/deployment.yaml
+
+                        if ! git diff --cached --quiet; then
+                            git commit -m "Update image to ${IMAGE_TAG} [skip ci]"
+
+                            ASKPASS_FILE=$(mktemp)
+                            trap 'rm -f "$ASKPASS_FILE"' EXIT
+
+                            cat > "$ASKPASS_FILE" <<'EOF'
+#!/bin/sh
+case "$1" in
+    *Username*) printf '%s\n' "$GIT_USERNAME" ;;
+    *Password*) printf '%s\n' "$GIT_TOKEN" ;;
+    *) exit 1 ;;
+esac
+EOF
+
+                            chmod 700 "$ASKPASS_FILE"
+                            export GIT_ASKPASS="$ASKPASS_FILE"
+                            export GIT_TERMINAL_PROMPT=0
+
+                            git push origin HEAD:main
+                        else
+                            echo "No manifest changes to commit."
+                        fi
+                    '''
+                }
+            }
+        }
     }
 
     post {
@@ -102,12 +150,12 @@ pipeline {
         }
 
         success {
-            echo 'CI Pipeline completed successfully!'
+            echo 'CI/CD GitOps update completed successfully!'
             echo "Image pushed: ${ECR_REPOSITORY}:${IMAGE_TAG}"
         }
 
         failure {
-            echo 'CI Pipeline failed. Check the console output.'
+            echo 'Pipeline failed. Check the console output.'
         }
     }
 }
